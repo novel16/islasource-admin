@@ -19,6 +19,9 @@ export const apiEndpoints = {
     `/admin/products/${encodeURIComponent(String(id))}`,
   productRestore: (id: number) => `/admin/products/${id}/restore`,
   productImages: "/admin/product-images",
+  blogPosts: "/admin/blog-posts",
+  blogPost: (id: number | string) =>
+    `/admin/blog-posts/${encodeURIComponent(String(id))}`,
   rfqs: "/admin/rfqs",
   rfq: (id: number) => `/admin/rfqs/${id}`,
   rfqNotes: (id: number) => `/admin/rfqs/${id}/notes`,

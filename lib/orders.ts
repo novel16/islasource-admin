@@ -1,4 +1,9 @@
-import { apiEndpoints, type createApiClient } from "./api.ts";
+import {
+  API_BASE_URL,
+  ApiError,
+  apiEndpoints,
+  type createApiClient,
+} from "./api.ts";
 
 export const orderStatuses = [
   "Awaiting Payment",
@@ -7,10 +12,18 @@ export const orderStatuses = [
   "Dispatched",
   "Completed",
   "Cancelled",
+  "Refunded",
+] as const;
+
+export const dispatchModes = [
+  "Ceres Bus Cargo",
+  "Island Trucking",
+  "Bantayan Direct Delivery",
 ] as const;
 
 export type OrderStatus = (typeof orderStatuses)[number];
-export type OrderPaymentStatus = "Unpaid" | "Paid";
+export type OrderPaymentStatus = "Unpaid" | "Paid" | "Refunded";
+export type DispatchMode = (typeof dispatchModes)[number];
 
 export type ApiOrderItem = {
   id: number;
@@ -40,6 +53,7 @@ export type ApiOrderMessage = {
   sender_type: "admin" | "customer";
   sender_name: string;
   body: string;
+  attachment_path?: string;
   created_at: string;
 };
 
@@ -65,9 +79,16 @@ export type ApiOrder = {
   paid_at: string | null;
   packed_at: string | null;
   dispatched_at: string | null;
+  dispatch_mode?: string;
+  dispatch_reference?: string;
+  dispatch_contact?: string;
+  dispatch_eta?: string;
+  dispatch_photo?: string;
   completed_at: string | null;
   cancelled_at: string | null;
   cancel_reason: string;
+  refunded_at?: string | null;
+  refund_reason?: string;
   items?: ApiOrderItem[];
   payments?: ApiOrderPayment[];
   messages?: ApiOrderMessage[];
@@ -86,6 +107,42 @@ export type ApiOrderPage = {
     to: number | null;
   };
 };
+
+export type UpdateOrderStatusOptions = {
+  cancel_reason?: string;
+  refund_reason?: string;
+  dispatch_mode?: DispatchMode;
+  dispatch_reference?: string;
+  dispatch_contact?: string;
+  dispatch_eta?: string;
+  dispatch_photo?: string;
+};
+
+export function defaultDispatchMode(location: string): DispatchMode {
+  const normalized = location.trim().toLowerCase();
+  if (normalized.startsWith("bantayan island")) {
+    return "Bantayan Direct Delivery";
+  }
+  if (normalized.includes("trucking") || normalized.includes("jessamae")) {
+    return "Island Trucking";
+  }
+  return "Ceres Bus Cargo";
+}
+
+export function orderAttachmentSrc(
+  path: string | null | undefined,
+  apiUrl: string = API_BASE_URL,
+): string {
+  if (!path) return "";
+  if (
+    /^\/storage\/(?:order-messages|products)\/[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.test(
+      path,
+    )
+  ) {
+    return new URL(path, new URL(apiUrl).origin).toString();
+  }
+  return "";
+}
 
 export function orderListPath(
   filters: {
@@ -124,20 +181,60 @@ export function createOrdersClient(request: Request) {
   return {
     async updateStatus(
       id: number,
-      status: "Packed" | "Dispatched" | "Completed" | "Cancelled",
-      cancelReason?: string,
+      status: "Packed" | "Dispatched" | "Completed" | "Cancelled" | "Refunded",
+      optionsOrCancelReason?: string | UpdateOrderStatusOptions,
     ): Promise<ApiOrder> {
-      const payload: { status: string; cancel_reason?: string } = { status };
-      if (status === "Cancelled" && cancelReason?.trim()) {
-        payload.cancel_reason = cancelReason.trim();
+      const payload: Record<string, string> = { status };
+
+      if (typeof optionsOrCancelReason === "string") {
+        if (status === "Cancelled" && optionsOrCancelReason.trim()) {
+          payload.cancel_reason = optionsOrCancelReason.trim();
+        }
+      } else if (optionsOrCancelReason) {
+        for (const [key, value] of Object.entries(optionsOrCancelReason)) {
+          if (typeof value === "string" && value.trim()) {
+            payload[key] = value.trim();
+          }
+        }
       }
+
       const result = await request<{ data: ApiOrder }>(apiEndpoints.order(id), {
         method: "PATCH",
         body: JSON.stringify(payload),
       });
       return result.data;
     },
-    async sendMessage(id: number, body: string): Promise<ApiOrderMessage> {
+    async sendMessage(
+      id: number,
+      body: string,
+      attachment?: File | null,
+    ): Promise<ApiOrderMessage> {
+      if (attachment) {
+        if (
+          !["image/jpeg", "image/png", "image/webp"].includes(
+            attachment.type,
+          ) ||
+          attachment.size > 5 * 1024 * 1024
+        ) {
+          throw new ApiError(
+            422,
+            "Choose a JPG, PNG, or WebP photo up to 5 MB.",
+            { attachment: ["Choose a JPG, PNG, or WebP photo up to 5 MB."] },
+          );
+        }
+        const form = new FormData();
+        form.append("body", body.trim());
+        form.append("attachment", attachment);
+        const result = await request<{ data: ApiOrderMessage }>(
+          apiEndpoints.orderMessages(id),
+          {
+            method: "POST",
+            body: form,
+          },
+        );
+        return result.data;
+      }
+
       const result = await request<{ data: ApiOrderMessage }>(
         apiEndpoints.orderMessages(id),
         {

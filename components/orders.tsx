@@ -1,18 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { ApiError, apiEndpoints } from "@/lib/api";
 import { money, shortDate } from "@/lib/data";
 import {
   createOrdersClient,
+  defaultDispatchMode,
+  dispatchModes,
   nextOrderStatus,
+  orderAttachmentSrc,
   orderListPath,
   orderStatuses,
   type ApiOrder,
   type ApiOrderMessage,
   type ApiOrderPage,
+  type DispatchMode,
 } from "@/lib/orders";
+import { createProductsClient } from "@/lib/products";
 import { useAuth } from "./auth-provider";
 import { useWorkspace } from "./workspace-provider";
 import {
@@ -225,7 +230,19 @@ function LiveOrderDetail({ id }: { id: number }) {
   const [actionError, setActionError] = useState("");
   const [showCancel, setShowCancel] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
+  const [showRefund, setShowRefund] = useState(false);
+  const [refundReason, setRefundReason] = useState("");
+  const [showDispatch, setShowDispatch] = useState(false);
+  const [dispatchMode, setDispatchMode] =
+    useState<DispatchMode>("Ceres Bus Cargo");
+  const [dispatchReference, setDispatchReference] = useState("");
+  const [dispatchContact, setDispatchContact] = useState("");
+  const [dispatchEta, setDispatchEta] = useState("");
+  const [dispatchPhoto, setDispatchPhoto] = useState("");
+  const [dispatchPhotoUploading, setDispatchPhotoUploading] = useState(false);
+
   const [messageBody, setMessageBody] = useState("");
+  const [messageFile, setMessageFile] = useState<File | null>(null);
   const [messageSaving, setMessageSaving] = useState(false);
   const [messageError, setMessageError] = useState("");
 
@@ -271,8 +288,103 @@ function LiveOrderDetail({ id }: { id: number }) {
   );
   const latestPaidPayment = order.payments?.find((p) => p.status === "Paid");
 
+  function openDispatchModal() {
+    if (!order) return;
+    setDispatchMode(
+      (order.dispatch_mode as DispatchMode) ||
+        defaultDispatchMode(order.location),
+    );
+    setDispatchReference(order.dispatch_reference ?? "");
+    setDispatchContact(order.dispatch_contact ?? "");
+    setDispatchEta(order.dispatch_eta ?? "");
+    setDispatchPhoto(order.dispatch_photo ?? "");
+    setActionError("");
+    setShowDispatch(true);
+  }
+
+  async function handleDispatchPhotoChange(
+    event: ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || dispatchPhotoUploading) return;
+    setDispatchPhotoUploading(true);
+    setActionError("");
+    try {
+      const path = await createProductsClient(request).upload(file);
+      setDispatchPhoto(path);
+    } catch (failure) {
+      setActionError(
+        failure instanceof ApiError
+          ? Object.values(failure.errors).flat()[0] || failure.message
+          : "We couldn’t upload that dispatch photo.",
+      );
+    } finally {
+      setDispatchPhotoUploading(false);
+    }
+  }
+
+  async function confirmDispatch() {
+    if (!order || busy || dispatchPhotoUploading) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const updated = await createOrdersClient(request).updateStatus(
+        order.id,
+        "Dispatched",
+        {
+          dispatch_mode: dispatchMode,
+          dispatch_reference: dispatchReference,
+          dispatch_contact: dispatchContact,
+          dispatch_eta: dispatchEta,
+          dispatch_photo: dispatchPhoto,
+        },
+      );
+      setSavedOrder(updated);
+      setShowDispatch(false);
+      notify("Order marked as dispatched with cargo details. Customer emailed.");
+    } catch (failure) {
+      setActionError(
+        failure instanceof ApiError
+          ? Object.values(failure.errors).flat()[0] || failure.message
+          : "We couldn’t dispatch this order. Please try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmRefund() {
+    if (!order || busy || !refundReason.trim()) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const updated = await createOrdersClient(request).updateStatus(
+        order.id,
+        "Refunded",
+        { refund_reason: refundReason },
+      );
+      setSavedOrder(updated);
+      setShowRefund(false);
+      setRefundReason("");
+      notify("Order marked as refunded and excluded from sales reports.");
+    } catch (failure) {
+      setActionError(
+        failure instanceof ApiError
+          ? Object.values(failure.errors).flat()[0] || failure.message
+          : "We couldn’t mark this order as refunded.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function advance() {
     if (!order || !next || busy) return;
+    if (next === "Dispatched") {
+      openDispatchModal();
+      return;
+    }
     setBusy(true);
     setActionError("");
     try {
@@ -329,18 +441,19 @@ function LiveOrderDetail({ id }: { id: number }) {
 
   async function submitMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!order || messageSaving) return;
+    if (!order || messageSaving || (!messageBody.trim() && !messageFile)) return;
     setMessageSaving(true);
     setMessageError("");
     try {
       const created: ApiOrderMessage = await createOrdersClient(
         request,
-      ).sendMessage(order.id, messageBody);
+      ).sendMessage(order.id, messageBody, messageFile);
       setSavedOrder({
         ...order,
         messages: [...(order.messages ?? []), created],
       });
       setMessageBody("");
+      setMessageFile(null);
       notify("Message posted and emailed to customer.");
     } catch (failure) {
       setMessageError(
@@ -355,7 +468,13 @@ function LiveOrderDetail({ id }: { id: number }) {
 
   const messages = order.messages ?? [];
   const messagingOpen =
-    order.status !== "Completed" && order.status !== "Cancelled";
+    order.status !== "Completed" &&
+    order.status !== "Cancelled" &&
+    order.status !== "Refunded";
+  const canRefund =
+    order.payment_status === "Paid" &&
+    order.status !== "Completed" &&
+    order.status !== "Refunded";
 
   return (
     <>
@@ -372,6 +491,26 @@ function LiveOrderDetail({ id }: { id: number }) {
               <Button disabled={busy} onClick={() => void advance()}>
                 <Icon name={next === "Completed" ? "check" : "box"} size={17} />
                 {busy ? "Updating…" : nextLabel}
+              </Button>
+            )}
+            {order.payment_status === "Paid" && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => window.print()}
+              >
+                <Icon name="file" size={16} />
+                Print cargo label
+              </Button>
+            )}
+            {canRefund && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => setShowRefund(true)}
+              >
+                Mark as refunded
               </Button>
             )}
             {order.status === "Awaiting Payment" &&
@@ -404,8 +543,136 @@ function LiveOrderDetail({ id }: { id: number }) {
           ))}
         </div>
       )}
+      <div className="cargo-print-slip" aria-hidden="true">
+        <div className="cargo-slip-header">
+          <strong>ISLASOURCE SEAFOODS · BANTAYAN ISLAND, CEBU</strong>
+          <span>PERISHABLE SEAFOOD ON ICE — KEEP SEALED &amp; HANDLE WITH CARE</span>
+        </div>
+        <div className="cargo-slip-section">
+          <small>DELIVERY / TERMINAL PICKUP DESTINATION</small>
+          <h1>{order.location}</h1>
+          {order.dispatch_mode && (
+            <p>
+              <strong>{order.dispatch_mode}</strong>
+              {order.dispatch_reference ? ` · ${order.dispatch_reference}` : ""}
+              {order.dispatch_eta ? ` · ${order.dispatch_eta}` : ""}
+            </p>
+          )}
+        </div>
+        <div className="cargo-slip-grid">
+          <div>
+            <small>RECEIVER NAME</small>
+            <strong>{order.customer_name}</strong>
+          </div>
+          <div>
+            <small>RECEIVER MOBILE #</small>
+            <strong>{order.phone}</strong>
+          </div>
+          <div>
+            <small>ORDER REFERENCE</small>
+            <strong>{order.reference}</strong>
+          </div>
+          <div>
+            <small>TARGET DATE</small>
+            <strong>
+              {order.confirmed_delivery_date
+                ? shortDate(order.confirmed_delivery_date)
+                : order.requested_delivery_date
+                  ? shortDate(order.requested_delivery_date)
+                  : "Confirmed"}
+            </strong>
+          </div>
+        </div>
+        <div className="cargo-slip-items">
+          <small>PACKED CONTENTS</small>
+          <ul>
+            {(order.items ?? []).map((item) => (
+              <li key={item.id}>
+                <strong>
+                  {formatQty(item.quantity)} {item.unit}
+                </strong>{" "}
+                — {item.product_name}
+                {item.specs ? ` (${item.specs})` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
       <div className="detail-grid">
         <div className="detail-main">
+          {order.dispatched_at &&
+            (order.dispatch_mode ||
+              order.dispatch_reference ||
+              order.dispatch_contact ||
+              order.dispatch_eta ||
+              order.dispatch_photo) && (
+              <Card
+                title="Cargo & dispatch details"
+                subtitle="Shared with the customer on their order page and dispatch email"
+                action={
+                  order.dispatch_mode ? (
+                    <Badge>{order.dispatch_mode}</Badge>
+                  ) : undefined
+                }
+              >
+                <dl className="detail-lines" style={{ padding: "0 25px 20px" }}>
+                  {order.dispatch_reference && (
+                    <div>
+                      <dt>Bus Body / Ticket / Waybill #</dt>
+                      <dd>
+                        <strong>{order.dispatch_reference}</strong>
+                      </dd>
+                    </div>
+                  )}
+                  {order.dispatch_contact && (
+                    <div>
+                      <dt>Conductor / Driver / Hub #</dt>
+                      <dd>{order.dispatch_contact}</dd>
+                    </div>
+                  )}
+                  {order.dispatch_eta && (
+                    <div>
+                      <dt>Arrival / Pickup note</dt>
+                      <dd>{order.dispatch_eta}</dd>
+                    </div>
+                  )}
+                </dl>
+                {order.dispatch_photo && orderAttachmentSrc(order.dispatch_photo) && (
+                  <div className="product-sharing-image" style={{ paddingBottom: 22 }}>
+                    <a
+                      href={orderAttachmentSrc(order.dispatch_photo)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={orderAttachmentSrc(order.dispatch_photo)}
+                        alt="Dispatch ticket and packed cargo"
+                      />
+                    </a>
+                  </div>
+                )}
+              </Card>
+            )}
+          {order.status === "Refunded" && (
+            <Card
+              title="Order refunded"
+              subtitle="Excluded from Gross Sales and Net Profit in Sales Reports"
+            >
+              <div className="notes-list">
+                <p>
+                  <strong>Refunded on:</strong>{" "}
+                  {order.refunded_at ? formatDateTime(order.refunded_at) : "—"}
+                </p>
+                {order.refund_reason && (
+                  <p style={{ marginTop: 6 }}>
+                    <strong>Reason / reference:</strong> {order.refund_reason}
+                  </p>
+                )}
+              </div>
+            </Card>
+          )}
           {order.tracking_url && (
             <Card
               title="Customer payment & tracking link"
@@ -499,7 +766,24 @@ function LiveOrderDetail({ id }: { id: number }) {
                         </strong>
                         <span>{formatDateTime(msg.created_at)}</span>
                       </div>
-                      <p>{msg.body}</p>
+                      {msg.body && <p>{msg.body}</p>}
+                      {msg.attachment_path &&
+                        orderAttachmentSrc(msg.attachment_path) && (
+                          <p style={{ marginTop: 8 }}>
+                            <a
+                              href={orderAttachmentSrc(msg.attachment_path)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={orderAttachmentSrc(msg.attachment_path)}
+                                alt="Order message attachment"
+                                className="order-msg-attachment"
+                              />
+                            </a>
+                          </p>
+                        )}
                     </div>
                   ))}
                 </div>
@@ -525,7 +809,7 @@ function LiveOrderDetail({ id }: { id: number }) {
                     placeholder="Send a delivery update, waybill number, or follow-up question to the customer…"
                     rows={3}
                     maxLength={2000}
-                    required
+                    required={!messageFile}
                     disabled={messageSaving}
                     value={messageBody}
                     onChange={(event) => {
@@ -533,12 +817,37 @@ function LiveOrderDetail({ id }: { id: number }) {
                       if (messageError) setMessageError("");
                     }}
                   />
+                  <div className="msg-attach-row">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={messageSaving}
+                      onChange={(event) => {
+                        setMessageFile(event.target.files?.[0] ?? null);
+                        if (messageError) setMessageError("");
+                      }}
+                    />
+                    {messageFile && (
+                      <button
+                        type="button"
+                        className="text-link"
+                        onClick={() => setMessageFile(null)}
+                      >
+                        Remove photo ({messageFile.name})
+                      </button>
+                    )}
+                  </div>
                   {messageError && (
                     <p className="form-error" role="alert">
                       {messageError}
                     </p>
                   )}
-                  <Button type="submit" disabled={messageSaving}>
+                  <Button
+                    type="submit"
+                    disabled={
+                      messageSaving || (!messageBody.trim() && !messageFile)
+                    }
+                  >
                     <Icon name="mail" size={16} />
                     {messageSaving ? "Sending…" : "Send & email customer"}
                   </Button>
@@ -608,6 +917,18 @@ function LiveOrderDetail({ id }: { id: number }) {
                   </div>
                 </li>
               )}
+              {order.refunded_at && (
+                <li>
+                  <span><Icon name="close" size={13} /></span>
+                  <div>
+                    <strong>Refunded</strong>
+                    <p>
+                      {formatDateTime(order.refunded_at)}
+                      {order.refund_reason ? ` · ${order.refund_reason}` : ""}
+                    </p>
+                  </div>
+                </li>
+              )}
             </ol>
           </Card>
         </div>
@@ -646,6 +967,11 @@ function LiveOrderDetail({ id }: { id: number }) {
                   ? ` (${latestPaidPayment.paymongo_payment_id})`
                   : ""}
               </div>
+            ) : order.payment_status === "Refunded" ? (
+              <div className="soft-note">
+                Refunded{order.refunded_at ? ` on ${formatDateTime(order.refunded_at)}` : ""}.
+                {order.refund_reason ? ` Reason: ${order.refund_reason}` : ""} Excluded from gross sales &amp; net profit reports.
+              </div>
             ) : (
               <div className="soft-note">
                 Waiting for customer full payment via PayMongo QR Ph. Do not
@@ -663,6 +989,172 @@ function LiveOrderDetail({ id }: { id: number }) {
           </div>
         </aside>
       </div>
+      {showDispatch && (
+        <Dialog
+          title="Dispatch order & share pickup details"
+          onClose={() => !busy && !dispatchPhotoUploading && setShowDispatch(false)}
+        >
+          <div className="dialog-body">
+            <p>
+              Mark <strong>{order.reference}</strong> as{" "}
+              <strong>Dispatched</strong> and email these optional pickup details
+              to {order.customer_name}.
+            </p>
+            <Field label="Delivery / cargo mode">
+              <select
+                value={dispatchMode}
+                onChange={(event) =>
+                  setDispatchMode(event.target.value as DispatchMode)
+                }
+              >
+                {dispatchModes.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {mode}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {dispatchMode !== "Bantayan Direct Delivery" && (
+              <Field
+                label={
+                  dispatchMode === "Ceres Bus Cargo"
+                    ? "Bus Body # / Baggage Ticket # (optional)"
+                    : "Trucking Name & Waybill # (optional)"
+                }
+              >
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={dispatchReference}
+                  onChange={(event) => setDispatchReference(event.target.value)}
+                  placeholder={
+                    dispatchMode === "Ceres Bus Cargo"
+                      ? "e.g. Ceres Bus #8452 · Ticket 11904"
+                      : "e.g. Jessamae Trucking · Waybill #40219"
+                  }
+                />
+              </Field>
+            )}
+            <Field
+              label={
+                dispatchMode === "Ceres Bus Cargo"
+                  ? "Conductor / Driver mobile # (optional)"
+                  : dispatchMode === "Island Trucking"
+                    ? "Cebu hub / trucking contact # (optional)"
+                    : "Rider / owner mobile # (optional)"
+              }
+            >
+              <input
+                type="text"
+                maxLength={100}
+                value={dispatchContact}
+                onChange={(event) => setDispatchContact(event.target.value)}
+                placeholder="09XX XXX XXXX"
+              />
+            </Field>
+            <Field label="Estimated arrival / pickup note (optional)">
+              <input
+                type="text"
+                maxLength={200}
+                value={dispatchEta}
+                onChange={(event) => setDispatchEta(event.target.value)}
+                placeholder={
+                  dispatchMode === "Ceres Bus Cargo"
+                    ? "e.g. Today ~5:30 PM at Cebu North Bus Terminal"
+                    : dispatchMode === "Island Trucking"
+                      ? "e.g. Tomorrow morning pickup at Jessamae Cebu hub"
+                      : "e.g. On the way from Baod, arriving ~2:00 PM"
+                }
+              />
+            </Field>
+            <Field
+              label={
+                dispatchPhotoUploading
+                  ? "Uploading photo…"
+                  : "Photo of packed styro / bus ticket / waybill (optional)"
+              }
+              hint="JPG, PNG, or WebP up to 5 MB."
+            >
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={dispatchPhotoUploading || busy}
+                onChange={(event) => void handleDispatchPhotoChange(event)}
+              />
+            </Field>
+            {dispatchPhoto && orderAttachmentSrc(dispatchPhoto) && (
+              <p className="muted" style={{ fontSize: 11 }}>
+                ✓ Photo attached ·{" "}
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => setDispatchPhoto("")}
+                >
+                  Remove
+                </button>
+              </p>
+            )}
+          </div>
+          <div className="dialog-footer">
+            <Button
+              variant="secondary"
+              disabled={busy || dispatchPhotoUploading}
+              onClick={() => setShowDispatch(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={busy || dispatchPhotoUploading}
+              onClick={() => void confirmDispatch()}
+            >
+              {busy ? "Dispatching…" : "Confirm dispatch & email customer"}
+            </Button>
+          </div>
+        </Dialog>
+      )}
+      {showRefund && (
+        <Dialog
+          title="Mark paid order as refunded?"
+          onClose={() => !busy && setShowRefund(false)}
+        >
+          <div className="dialog-body">
+            <p>
+              Record a full refund for <strong>{order.reference}</strong> (
+              {money(order.paid_centavos)}). This notifies the customer and
+              excludes this order from Gross Sales and Net Profit in Sales
+              Reports.
+            </p>
+            <Field
+              label="Refund reason & reference *"
+              hint="Include why sourcing could not proceed and your PayMongo / GCash refund reference."
+            >
+              <textarea
+                rows={3}
+                required
+                maxLength={500}
+                value={refundReason}
+                onChange={(event) => setRefundReason(event.target.value)}
+                placeholder="e.g. Rough seas / Coast Guard suspension — full QR Ph refund sent (Ref #12345)."
+              />
+            </Field>
+          </div>
+          <div className="dialog-footer">
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setShowRefund(false)}
+            >
+              Keep active
+            </Button>
+            <Button
+              disabled={busy || !refundReason.trim()}
+              onClick={() => void confirmRefund()}
+            >
+              {busy ? "Saving…" : "Confirm refund"}
+            </Button>
+          </div>
+        </Dialog>
+      )}
       {showCancel && (
         <Dialog
           title="Cancel this unpaid order?"

@@ -3147,3 +3147,112 @@ td .table-primary {
 .admin-gallery-actions button.danger {
   color: #9b3b34;
 }
+
+.order-msg-attachment {
+  display: block;
+  max-width: 260px;
+  max-height: 200px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  object-fit: cover;
+}
+.msg-attach-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+}
+.cargo-print-slip {
+  display: none;
+}
+@media print {
+  .sidebar,
+  .topbar,
+  .back-link,
+  .page-header,
+  .order-progress,
+  .detail-grid,
+  .toast,
+  .dialog-backdrop {
+    display: none !important;
+  }
+  body,
+  main,
+  .app-shell,
+  .main-area,
+  .page-body {
+    background: #fff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .cargo-print-slip {
+    display: block !important;
+    border: 3px solid #111;
+    padding: 24px 28px;
+    color: #111;
+    font-family: Arial, Helvetica, sans-serif;
+    max-width: 680px;
+    margin: 12px auto;
+  }
+  .cargo-slip-header {
+    border-bottom: 2px solid #111;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+  }
+  .cargo-slip-header strong {
+    display: block;
+    font-size: 18px;
+    letter-spacing: 0.05em;
+  }
+  .cargo-slip-header span {
+    display: block;
+    margin-top: 4px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .cargo-slip-section {
+    border-bottom: 2px solid #111;
+    padding-bottom: 14px;
+    margin-bottom: 16px;
+  }
+  .cargo-slip-section small,
+  .cargo-slip-grid small,
+  .cargo-slip-items small {
+    display: block;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    color: #444;
+    margin-bottom: 4px;
+  }
+  .cargo-slip-section h1 {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0;
+    color: #000;
+  }
+  .cargo-slip-section p {
+    margin: 6px 0 0;
+    font-size: 14px;
+  }
+  .cargo-slip-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 20px;
+    border-bottom: 2px solid #111;
+    padding-bottom: 14px;
+    margin-bottom: 16px;
+  }
+  .cargo-slip-grid strong {
+    font-size: 20px;
+    color: #000;
+  }
+  .cargo-slip-items ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+}

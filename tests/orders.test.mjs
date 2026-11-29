@@ -15,6 +15,7 @@ test("order list query encodes search, status, payment_status, and pagination wh
     "Dispatched",
     "Completed",
     "Cancelled",
+    "Refunded",
   ]);
   const filtered = new URL(
     orderListPath({
@@ -65,6 +66,10 @@ test("nextOrderStatus allows fulfillment transitions only for paid orders", () =
   );
   assert.equal(
     nextOrderStatus({ status: "Completed", payment_status: "Paid" }),
+    null,
+  );
+  assert.equal(
+    nextOrderStatus({ status: "Refunded", payment_status: "Refunded" }),
     null,
   );
 });

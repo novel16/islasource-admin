@@ -24,6 +24,7 @@ const navigation = [
   { href: "/orders", label: "Orders", icon: "bag" },
   { href: "/reports", label: "Reports", icon: "trend" },
   { href: "/products", label: "Products", icon: "box" },
+  { href: "/blog", label: "Blog", icon: "edit" },
   { href: "/settings", label: "Settings", icon: "settings" },
 ];
 

@@ -259,6 +259,19 @@ export function Reports() {
         </span>
       </div>
 
+      {!loading && (summary?.refunded_orders_count ?? 0) > 0 && (
+        <div className="soft-note" style={{ marginBottom: 18 }}>
+          Excluded from gross sales &amp; net profit:{" "}
+          <strong>
+            {summary?.refunded_orders_count}{" "}
+            {summary?.refunded_orders_count === 1
+              ? "refunded order"
+              : "refunded orders"}
+          </strong>{" "}
+          totaling <strong>{money(summary?.refunded_centavos ?? 0)}</strong>.
+        </div>
+      )}
+
       {error ? (
         <Card>
           <div className="empty-state">

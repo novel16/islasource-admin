@@ -8,6 +8,8 @@ export type ApiSalesSummary = {
   handling_centavos: number;
   delivery_centavos: number;
   net_profit_centavos: number;
+  refunded_orders_count?: number;
+  refunded_centavos?: number;
 };
 
 export type ApiTopProduct = {
