@@ -8,6 +8,7 @@ import {
   createOrdersClient,
   defaultDispatchMode,
   dispatchModes,
+  fulfillmentConfirmationCopy,
   nextOrderStatus,
   orderAttachmentSrc,
   orderListPath,
@@ -232,7 +233,11 @@ function LiveOrderDetail({ id }: { id: number }) {
   const [cancelReason, setCancelReason] = useState("");
   const [showRefund, setShowRefund] = useState(false);
   const [refundReason, setRefundReason] = useState("");
+  const [confirmStatus, setConfirmStatus] = useState<
+    "Packed" | "Completed" | null
+  >(null);
   const [showDispatch, setShowDispatch] = useState(false);
+  const [dispatchConfirmed, setDispatchConfirmed] = useState(false);
   const [dispatchMode, setDispatchMode] =
     useState<DispatchMode>("Ceres Bus Cargo");
   const [dispatchReference, setDispatchReference] = useState("");
@@ -298,6 +303,7 @@ function LiveOrderDetail({ id }: { id: number }) {
     setDispatchContact(order.dispatch_contact ?? "");
     setDispatchEta(order.dispatch_eta ?? "");
     setDispatchPhoto(order.dispatch_photo ?? "");
+    setDispatchConfirmed(false);
     setActionError("");
     setShowDispatch(true);
   }
@@ -325,7 +331,7 @@ function LiveOrderDetail({ id }: { id: number }) {
   }
 
   async function confirmDispatch() {
-    if (!order || busy || dispatchPhotoUploading) return;
+    if (!order || busy || dispatchPhotoUploading || !dispatchConfirmed) return;
     setBusy(true);
     setActionError("");
     try {
@@ -379,20 +385,27 @@ function LiveOrderDetail({ id }: { id: number }) {
     }
   }
 
-  async function advance() {
+  function requestAdvance() {
     if (!order || !next || busy) return;
+    setActionError("");
     if (next === "Dispatched") {
       openDispatchModal();
       return;
     }
+    setConfirmStatus(next);
+  }
+
+  async function confirmAdvance() {
+    if (!order || !confirmStatus || busy) return;
     setBusy(true);
     setActionError("");
     try {
       const updated = await createOrdersClient(request).updateStatus(
         order.id,
-        next,
+        confirmStatus,
       );
       setSavedOrder(updated);
+      setConfirmStatus(null);
       notify(`Order marked as ${updated.status.toLowerCase()}. Customer emailed.`);
     } catch (failure) {
       setActionError(
@@ -475,6 +488,9 @@ function LiveOrderDetail({ id }: { id: number }) {
     order.payment_status === "Paid" &&
     order.status !== "Completed" &&
     order.status !== "Refunded";
+  const confirmCopy = confirmStatus
+    ? fulfillmentConfirmationCopy(confirmStatus, order)
+    : null;
 
   return (
     <>
@@ -488,7 +504,7 @@ function LiveOrderDetail({ id }: { id: number }) {
             <Badge>{order.payment_status}</Badge>
             <Badge>{order.status}</Badge>
             {next && (
-              <Button disabled={busy} onClick={() => void advance()}>
+              <Button disabled={busy} onClick={requestAdvance}>
                 <Icon name={next === "Completed" ? "check" : "box"} size={17} />
                 {busy ? "Updating…" : nextLabel}
               </Button>
@@ -1094,6 +1110,19 @@ function LiveOrderDetail({ id }: { id: number }) {
                 </button>
               </p>
             )}
+            <label className="checkbox-label" style={{ marginTop: 4 }}>
+              <input
+                type="checkbox"
+                checked={dispatchConfirmed}
+                disabled={busy || dispatchPhotoUploading}
+                onChange={(event) => setDispatchConfirmed(event.target.checked)}
+              />
+              <span>
+                I confirm this cargo is dispatched (cannot be undone back to
+                Packed) and ready to email pickup details to{" "}
+                {order.customer_name}.
+              </span>
+            </label>
           </div>
           <div className="dialog-footer">
             <Button
@@ -1104,10 +1133,38 @@ function LiveOrderDetail({ id }: { id: number }) {
               Cancel
             </Button>
             <Button
-              disabled={busy || dispatchPhotoUploading}
+              disabled={busy || dispatchPhotoUploading || !dispatchConfirmed}
               onClick={() => void confirmDispatch()}
             >
               {busy ? "Dispatching…" : "Confirm dispatch & email customer"}
+            </Button>
+          </div>
+        </Dialog>
+      )}
+      {confirmStatus && confirmCopy && (
+        <Dialog
+          title={confirmCopy.title}
+          onClose={() => !busy && setConfirmStatus(null)}
+        >
+          <div className="dialog-body">
+            <p>{confirmCopy.summary}</p>
+            <div className="soft-note">{confirmCopy.consequence}</div>
+            {actionError && (
+              <p className="form-error" role="alert">
+                {actionError}
+              </p>
+            )}
+          </div>
+          <div className="dialog-footer">
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setConfirmStatus(null)}
+            >
+              Cancel
+            </Button>
+            <Button disabled={busy} onClick={() => void confirmAdvance()}>
+              {busy ? "Updating…" : confirmCopy.confirmLabel}
             </Button>
           </div>
         </Dialog>

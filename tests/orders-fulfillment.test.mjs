@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   createOrdersClient,
   defaultDispatchMode,
+  fulfillmentConfirmationCopy,
   orderAttachmentSrc,
 } from "../lib/orders.ts";
 
@@ -60,4 +64,35 @@ test("createOrdersClient sends dispatch details, Refunded reason, and FormData m
     "Typhoon suspension",
   );
   assert.equal(calls[2].init.body instanceof FormData, true);
+});
+
+test("fulfillmentConfirmationCopy details irreversible consequences and orders.tsx guards Packed, Dispatched, and Completed", () => {
+  const sampleOrder = {
+    reference: "ORD-2026-ABCD1234",
+    customer_name: "Maria Santos",
+    location: "Mainland Cebu (Ceres Bus — Cebu North Bus Terminal)",
+    items: [{ id: 1 }, { id: 2 }],
+  };
+
+  const packedCopy = fulfillmentConfirmationCopy("Packed", sampleOrder);
+  assert.match(packedCopy.title, /Mark order as packed\?/i);
+  assert.match(packedCopy.consequence, /cannot be undone/i);
+  assert.equal(packedCopy.confirmLabel, "Confirm packed & email customer");
+
+  const completedCopy = fulfillmentConfirmationCopy("Completed", sampleOrder);
+  assert.match(completedCopy.title, /Mark order as completed\?/i);
+  assert.match(completedCopy.consequence, /closes order messages/i);
+  assert.equal(
+    completedCopy.confirmLabel,
+    "Confirm completed & email customer",
+  );
+
+  const ordersUiPath = path.join(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../components/orders.tsx",
+  );
+  const source = fs.readFileSync(ordersUiPath, "utf8");
+  assert.equal(source.includes("setConfirmStatus(next)"), true);
+  assert.equal(source.includes("dispatchConfirmed"), true);
+  assert.equal(source.includes("setDispatchConfirmed(false)"), true);
 });

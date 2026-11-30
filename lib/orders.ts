@@ -133,13 +133,17 @@ export function orderAttachmentSrc(
   path: string | null | undefined,
   apiUrl: string = API_BASE_URL,
 ): string {
-  if (!path) return "";
+  const clean = (path ?? "").trim();
+  if (!clean) return "";
+  if (/^\/images\/(?:squid|crab|scallops|dried-fish)\.jpg$/i.test(clean)) {
+    return clean;
+  }
   if (
-    /^\/storage\/(?:order-messages|products)\/[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.test(
-      path,
+    /^\/storage\/(?:order-messages|order-reviews|products)\/[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.test(
+      clean,
     )
   ) {
-    return new URL(path, new URL(apiUrl).origin).toString();
+    return new URL(clean, new URL(apiUrl).origin).toString();
   }
   return "";
 }
@@ -173,6 +177,42 @@ export function nextOrderStatus(
   if (order.status === "Packed") return "Dispatched";
   if (order.status === "Dispatched") return "Completed";
   return null;
+}
+
+export function fulfillmentConfirmationCopy(
+  target: "Packed" | "Completed",
+  order: {
+    reference: string;
+    customer_name: string;
+    location: string;
+    items?: { id: number }[];
+  },
+): {
+  title: string;
+  summary: string;
+  consequence: string;
+  confirmLabel: string;
+} {
+  if (target === "Packed") {
+    const count = order.items?.length ?? 0;
+    const itemText =
+      count > 0 ? ` (${count} ${count === 1 ? "item" : "items"})` : "";
+    return {
+      title: "Mark order as packed?",
+      summary: `Confirm that ${order.reference}${itemText} for ${order.customer_name} is packed on ice and ready for dispatch to ${order.location}.`,
+      consequence:
+        "This status change cannot be undone back to Processing and immediately emails a packing update to the customer.",
+      confirmLabel: "Confirm packed & email customer",
+    };
+  }
+
+  return {
+    title: "Mark order as completed?",
+    summary: `Confirm that ${order.reference} has been delivered to or picked up by ${order.customer_name} (${order.location}).`,
+    consequence:
+      "This action cannot be undone, emails a delivery completion notice to the customer, and permanently closes order messages and refund actions.",
+    confirmLabel: "Confirm completed & email customer",
+  };
 }
 
 type Request = ReturnType<typeof createApiClient>["request"];

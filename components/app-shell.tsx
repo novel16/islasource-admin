@@ -15,6 +15,7 @@ import {
 import { rfqListPath, type ApiRfqPage } from "@/lib/rfqs";
 import { quotationListPath, type ApiQuotationPage } from "@/lib/quotations";
 import { orderListPath, type ApiOrderPage } from "@/lib/orders";
+import { reviewListPath, type ApiOrderReviewPage } from "@/lib/reviews";
 import { useApiResource } from "./use-api-resource";
 
 const navigation = [
@@ -22,6 +23,7 @@ const navigation = [
   { href: "/rfqs", label: "Quote requests", icon: "inbox" },
   { href: "/quotations", label: "Quotations", icon: "file" },
   { href: "/orders", label: "Orders", icon: "bag" },
+  { href: "/reviews", label: "Reviews", icon: "sun" },
   { href: "/reports", label: "Reports", icon: "trend" },
   { href: "/products", label: "Products", icon: "box" },
   { href: "/blog", label: "Blog", icon: "edit" },
@@ -71,6 +73,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const paidOrders = useApiResource<ApiOrderPage>(
     status === "authenticated"
       ? orderListPath({ status: "Processing", per_page: 1 })
+      : null,
+  );
+  const pendingReviews = useApiResource<ApiOrderReviewPage>(
+    status === "authenticated"
+      ? reviewListPath({ status: "Pending", per_page: 1 })
       : null,
   );
 
@@ -189,6 +196,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {n.href === "/orders" && (paidOrders.data?.meta.total ?? 0) > 0 && (
                 <span className="nav-count">{paidOrders.data?.meta.total}</span>
               )}
+              {n.href === "/reviews" &&
+                (pendingReviews.data?.meta.pending_count ?? 0) > 0 && (
+                  <span className="nav-count">
+                    {pendingReviews.data?.meta.pending_count}
+                  </span>
+                )}
             </Link>
           ))}
         </nav>

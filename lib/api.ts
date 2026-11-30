@@ -36,6 +36,8 @@ export const apiEndpoints = {
   orders: "/admin/orders",
   order: (id: number) => `/admin/orders/${id}`,
   orderMessages: (id: number) => `/admin/orders/${id}/messages`,
+  reviews: "/admin/reviews",
+  review: (id: number) => `/admin/reviews/${id}`,
   reportsSales: "/admin/reports/sales",
   settings: "/admin/settings",
   settingsReset: "/admin/settings/reset",
