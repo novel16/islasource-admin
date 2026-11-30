@@ -35,9 +35,16 @@ export type AdminSiteSettings = {
   default_cebu_delivery_centavos: number;
   default_validity_hours: number;
   default_quotation_terms: string;
+  ai_assistant_enabled: boolean;
   homepage: HomepageSettings;
   terms_sections: TermsSection[];
 };
+
+export function isAiAssistantEnabled(
+  source?: { ai_assistant_enabled?: boolean | null } | null,
+): boolean {
+  return source?.ai_assistant_enabled !== false;
+}
 
 export const builtInSiteImages = [
   { src: "/images/hero-seafood.jpg", label: "Fresh fish on ice (Default hero)" },

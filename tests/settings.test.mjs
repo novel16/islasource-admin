@@ -3,7 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { createSettingsClient, siteAssetSrc } from "../lib/settings.ts";
+import {
+  createSettingsClient,
+  isAiAssistantEnabled,
+  siteAssetSrc,
+} from "../lib/settings.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -54,4 +58,11 @@ test("workspace-provider no longer stores settings in browser localStorage", () 
   );
   assert.equal(providerSource.includes("islasource-admin-settings"), false);
   assert.equal(providerSource.includes("localStorage"), false);
+});
+
+test("isAiAssistantEnabled defaults to true and respects explicit false kill-switch", () => {
+  assert.equal(isAiAssistantEnabled(undefined), true);
+  assert.equal(isAiAssistantEnabled({}), true);
+  assert.equal(isAiAssistantEnabled({ ai_assistant_enabled: true }), true);
+  assert.equal(isAiAssistantEnabled({ ai_assistant_enabled: false }), false);
 });

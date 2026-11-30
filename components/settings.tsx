@@ -10,6 +10,7 @@ import { createProductsClient } from "@/lib/products";
 import {
   builtInSiteImages,
   createSettingsClient,
+  isAiAssistantEnabled,
   siteAssetSrc,
   type AdminSiteSettings,
 } from "@/lib/settings";
@@ -30,6 +31,7 @@ type FormDraft = AdminSiteSettings & {
 function toFormDraft(source: AdminSiteSettings): FormDraft {
   return {
     ...source,
+    ai_assistant_enabled: isAiAssistantEnabled(source),
     handling_pesos: centavosToPesosInput(source.default_handling_centavos),
     cebu_delivery_pesos: centavosToPesosInput(
       source.default_cebu_delivery_centavos,
@@ -683,6 +685,37 @@ export function Settings() {
 
               {tab === "homepage" && (
                 <>
+                  <Card
+                    title="Storefront AI assistant (Kill-switch)"
+                    subtitle="Controls whether the floating “Ask IslaSource AI” chat bubble appears on the storefront and accepts Gemini Interactions API chat requests."
+                  >
+                    <label
+                      className="checkbox-label"
+                      style={{ marginTop: 18, marginBottom: 6 }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={draft.ai_assistant_enabled}
+                        onChange={(e) =>
+                          setEditedDraft({
+                            ...draft,
+                            ai_assistant_enabled: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>
+                        <strong>
+                          Enable “Ask IslaSource AI” chat bubble on storefront
+                        </strong>
+                        <small>
+                          Turn off anytime to immediately hide the chat widget
+                          across all storefront pages and pause Gemini Free-Tier
+                          API requests.
+                        </small>
+                      </span>
+                    </label>
+                  </Card>
+
                   <Card
                     title="Island advisory banner"
                     subtitle="Optional top notice on the homepage and quote page (useful for rough-sea delays, holidays, or fresh catch schedules)."
