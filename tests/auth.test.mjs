@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { ApiError, createApiClient } from "../lib/api.ts";
 import {
   AUTH_STORAGE_KEY,
@@ -379,4 +382,13 @@ test("security client calls password change, token list, token revoke, and logou
   await security.logoutAll();
   assert.equal(calls[3].path, "/admin/auth/logout-all");
   assert.equal(calls[3].options.method, "POST");
+});
+
+test("admin next.config.ts defines baseline HTTP security headers and avoids unconditional experimental flags", () => {
+  const dir = path.dirname(fileURLToPath(import.meta.url));
+  const source = fs.readFileSync(path.join(dir, "../next.config.ts"), "utf8");
+  assert.equal(source.includes("Content-Security-Policy"), true);
+  assert.equal(source.includes("X-Frame-Options"), true);
+  assert.equal(source.includes("X-Content-Type-Options"), true);
+  assert.equal(source.includes("agentFeedback: true"), false);
 });
