@@ -8,11 +8,14 @@ import {
 } from "@/lib/auth-session";
 import { createProductsClient } from "@/lib/products";
 import {
+  MAX_HERO_SLIDES,
   builtInSiteImages,
   createSettingsClient,
   isAiAssistantEnabled,
+  normalizeHeroSlides,
   siteAssetSrc,
   type AdminSiteSettings,
+  type HeroSlide,
 } from "@/lib/settings";
 import { useAuth } from "./auth-provider";
 import { useWorkspace } from "./workspace-provider";
@@ -29,9 +32,17 @@ type FormDraft = AdminSiteSettings & {
 };
 
 function toFormDraft(source: AdminSiteSettings): FormDraft {
+  const slides = normalizeHeroSlides(source.homepage);
   return {
     ...source,
     ai_assistant_enabled: isAiAssistantEnabled(source),
+    homepage: {
+      ...source.homepage,
+      hero_image: slides[0].image,
+      hero_image_alt: slides[0].alt,
+      hero_caption: slides[0].caption,
+      hero_slides: slides,
+    },
     handling_pesos: centavosToPesosInput(source.default_handling_centavos),
     cebu_delivery_pesos: centavosToPesosInput(
       source.default_cebu_delivery_centavos,
@@ -79,9 +90,7 @@ export function Settings() {
   const [editedDraft, setEditedDraft] = useState<FormDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
-  const [uploadingSlot, setUploadingSlot] = useState<"hero" | "story" | null>(
-    null,
-  );
+  const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -102,8 +111,55 @@ export function Settings() {
       ? toFormDraft(settingsResource.data.data)
       : null);
 
+  function updateHeroSlides(nextSlides: HeroSlide[]) {
+    if (!draft || !nextSlides.length) return;
+    const bounded = nextSlides.slice(0, MAX_HERO_SLIDES);
+    setEditedDraft({
+      ...draft,
+      homepage: {
+        ...draft.homepage,
+        hero_image: bounded[0].image,
+        hero_image_alt: bounded[0].alt,
+        hero_caption: bounded[0].caption,
+        hero_slides: bounded,
+      },
+    });
+  }
+
+  async function handleSlideUpload(
+    index: number,
+    event: ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !draft || uploadingSlot !== null) return;
+
+    const slot = `slide-${index}`;
+    setUploadingSlot(slot);
+    setError("");
+    try {
+      const uploadedPath = await productsClient.upload(file);
+      const currentSlides = normalizeHeroSlides(draft.homepage);
+      const updated = currentSlides.map((slide, idx) =>
+        idx === index ? { ...slide, image: uploadedPath } : slide,
+      );
+      updateHeroSlides(updated);
+      notify(
+        `Banner slide #${index + 1} uploaded. Click Save settings to publish.`,
+      );
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? Object.values(failure.errors).flat()[0] || failure.message
+          : "We couldn’t upload that photo. Choose a JPG, PNG, or WebP up to 5 MB.",
+      );
+    } finally {
+      setUploadingSlot(null);
+    }
+  }
+
   async function handleImageUpload(
-    slot: "hero" | "story",
+    slot: "story",
     event: ChangeEvent<HTMLInputElement>,
   ) {
     const file = event.target.files?.[0];
@@ -118,14 +174,10 @@ export function Settings() {
         ...draft,
         homepage: {
           ...draft.homepage,
-          [slot === "hero" ? "hero_image" : "story_image"]: uploadedPath,
+          story_image: uploadedPath,
         },
       });
-      notify(
-        slot === "hero"
-          ? "Hero photo uploaded. Click Save settings to publish."
-          : "Story photo uploaded. Click Save settings to publish.",
-      );
+      notify("Story photo uploaded. Click Save settings to publish.");
     } catch (failure) {
       setError(
         failure instanceof ApiError
@@ -161,12 +213,17 @@ export function Settings() {
     } = draft;
     void _storyText;
 
+    const heroSlides = normalizeHeroSlides(draft.homepage);
     const payload: AdminSiteSettings = {
       ...rest,
       default_handling_centavos: pesosInputToCentavos(handlingPesos),
       default_cebu_delivery_centavos: pesosInputToCentavos(cebuDeliveryPesos),
       homepage: {
         ...draft.homepage,
+        hero_image: heroSlides[0].image,
+        hero_image_alt: heroSlides[0].alt,
+        hero_caption: heroSlides[0].caption,
+        hero_slides: heroSlides,
         story_paragraphs: storyParagraphs.slice(0, 5),
       },
     };
@@ -770,59 +827,11 @@ export function Settings() {
                   </Card>
 
                   <Card
-                    title="Homepage hero copy & photo"
-                    subtitle="Main banner text and featured hero photograph on the storefront homepage."
+                    title="Homepage hero banner & carousel slides"
+                    subtitle="Full-bleed overlaid hero copy and up to 5 background banner photos that automatically crossfade every 5 seconds."
                   >
-                    <div className="product-sharing-image">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={siteAssetSrc(draft.homepage.hero_image)}
-                        alt={draft.homepage.hero_image_alt}
-                      />
-                    </div>
-                    <div className="product-upload">
-                      <label style={{ display: "block", fontSize: 11, marginBottom: 8 }}>
-                        <strong>
-                          {uploadingSlot === "hero"
-                            ? "Uploading hero photo…"
-                            : "Upload custom hero photo (JPG, PNG, or WebP up to 5 MB)"}
-                        </strong>
-                      </label>
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        disabled={uploadingSlot !== null}
-                        onChange={(e) => void handleImageUpload("hero", e)}
-                      />
-                    </div>
-                    <div className="image-options">
-                      {builtInSiteImages.map((img) => (
-                        <button
-                          key={img.src}
-                          type="button"
-                          title={img.label}
-                          className={
-                            draft.homepage.hero_image === img.src
-                              ? "selected"
-                              : ""
-                          }
-                          onClick={() =>
-                            setEditedDraft({
-                              ...draft,
-                              homepage: {
-                                ...draft.homepage,
-                                hero_image: img.src,
-                              },
-                            })
-                          }
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={img.src} alt={img.label} width={52} height={48} />
-                        </button>
-                      ))}
-                    </div>
-                    <div className="form-grid">
-                      <Field label="Hero eyebrow">
+                    <div className="form-grid" style={{ marginTop: 14 }}>
+                      <Field label="Hero eyebrow" className="full">
                         <input
                           required
                           maxLength={80}
@@ -838,25 +847,10 @@ export function Settings() {
                           }
                         />
                       </Field>
-                      <Field label="Hero photo caption">
-                        <input
-                          maxLength={140}
-                          value={draft.homepage.hero_caption}
-                          onChange={(e) =>
-                            setEditedDraft({
-                              ...draft,
-                              homepage: {
-                                ...draft.homepage,
-                                hero_caption: e.target.value,
-                              },
-                            })
-                          }
-                        />
-                      </Field>
                       <Field
                         label="Hero headline"
                         className="full"
-                        hint="Use Enter / new lines to control line breaks."
+                        hint="Use Enter / new lines to control line breaks. The last line highlights in warm coral."
                       >
                         <textarea
                           rows={3}
@@ -891,23 +885,223 @@ export function Settings() {
                           }
                         />
                       </Field>
-                      <Field label="Hero photo alt text" className="full">
-                        <input
-                          required
-                          maxLength={160}
-                          value={draft.homepage.hero_image_alt}
-                          onChange={(e) =>
-                            setEditedDraft({
-                              ...draft,
-                              homepage: {
-                                ...draft.homepage,
-                                hero_image_alt: e.target.value,
-                              },
-                            })
-                          }
-                        />
-                      </Field>
                     </div>
+
+                    {(() => {
+                      const slides = normalizeHeroSlides(draft.homepage);
+                      return (
+                        <div className="hero-slides-manager">
+                          <div className="hero-slides-header">
+                            <div>
+                              <strong>
+                                Banner Carousel Photos ({slides.length} /{" "}
+                                {MAX_HERO_SLIDES})
+                              </strong>
+                              <small>
+                                Auto-switches every 5 seconds. Slide #1 is the
+                                primary hero photo on initial load.
+                              </small>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              disabled={
+                                slides.length >= MAX_HERO_SLIDES ||
+                                uploadingSlot !== null
+                              }
+                              onClick={() => {
+                                const used = new Set(
+                                  slides.map((s) => s.image),
+                                );
+                                const nextPreset =
+                                  builtInSiteImages.find(
+                                    (img) => !used.has(img.src),
+                                  ) ??
+                                  builtInSiteImages[
+                                    slides.length % builtInSiteImages.length
+                                  ];
+                                updateHeroSlides([
+                                  ...slides,
+                                  {
+                                    image: nextPreset.src,
+                                    alt: nextPreset.label,
+                                    caption: "",
+                                  },
+                                ]);
+                              }}
+                            >
+                              + Add banner slide
+                            </Button>
+                          </div>
+
+                          <div className="hero-slides-list">
+                            {slides.map((slide, index) => (
+                              <div
+                                key={`hero-slide-${index}`}
+                                className="hero-slide-editor"
+                              >
+                                <div className="hero-slide-editor-top">
+                                  <div className="hero-slide-thumb">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={siteAssetSrc(slide.image)}
+                                      alt={slide.alt}
+                                    />
+                                    <span className="hero-slide-badge">
+                                      Slide #{index + 1}
+                                    </span>
+                                  </div>
+
+                                  <div className="hero-slide-picker-col">
+                                    <label className="hero-slide-upload-label">
+                                      <strong>
+                                        {uploadingSlot === `slide-${index}`
+                                          ? "Uploading slide photo…"
+                                          : "Upload custom photo (JPG/PNG/WebP, max 5 MB)"}
+                                      </strong>
+                                      <input
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        disabled={uploadingSlot !== null}
+                                        onChange={(e) =>
+                                          void handleSlideUpload(index, e)
+                                        }
+                                      />
+                                    </label>
+                                    <div className="image-options">
+                                      {builtInSiteImages.map((img) => (
+                                        <button
+                                          key={img.src}
+                                          type="button"
+                                          title={img.label}
+                                          className={
+                                            slide.image === img.src
+                                              ? "selected"
+                                              : ""
+                                          }
+                                          onClick={() =>
+                                            updateHeroSlides(
+                                              slides.map((s, idx) =>
+                                                idx === index
+                                                  ? { ...s, image: img.src }
+                                                  : s,
+                                              ),
+                                            )
+                                          }
+                                        >
+                                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                                          <img
+                                            src={img.src}
+                                            alt={img.label}
+                                            width={46}
+                                            height={42}
+                                          />
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+
+                                  <div className="hero-slide-actions">
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      disabled={index === 0}
+                                      aria-label={`Move slide ${index + 1} up`}
+                                      onClick={() => {
+                                        if (index === 0) return;
+                                        const reordered = [...slides];
+                                        [
+                                          reordered[index - 1],
+                                          reordered[index],
+                                        ] = [
+                                          reordered[index],
+                                          reordered[index - 1],
+                                        ];
+                                        updateHeroSlides(reordered);
+                                      }}
+                                    >
+                                      ↑
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      disabled={index === slides.length - 1}
+                                      aria-label={`Move slide ${index + 1} down`}
+                                      onClick={() => {
+                                        if (index >= slides.length - 1) return;
+                                        const reordered = [...slides];
+                                        [
+                                          reordered[index + 1],
+                                          reordered[index],
+                                        ] = [
+                                          reordered[index],
+                                          reordered[index + 1],
+                                        ];
+                                        updateHeroSlides(reordered);
+                                      }}
+                                    >
+                                      ↓
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      disabled={slides.length <= 1}
+                                      onClick={() =>
+                                        updateHeroSlides(
+                                          slides.filter(
+                                            (_, idx) => idx !== index,
+                                          ),
+                                        )
+                                      }
+                                    >
+                                      Remove
+                                    </Button>
+                                  </div>
+                                </div>
+
+                                <div className="form-grid">
+                                  <Field label="Slide caption badge (optional)">
+                                    <input
+                                      maxLength={140}
+                                      placeholder="e.g. Fresh whole catch on ice · Bantayan Island"
+                                      value={slide.caption}
+                                      onChange={(e) =>
+                                        updateHeroSlides(
+                                          slides.map((s, idx) =>
+                                            idx === index
+                                              ? {
+                                                  ...s,
+                                                  caption: e.target.value,
+                                                }
+                                              : s,
+                                          ),
+                                        )
+                                      }
+                                    />
+                                  </Field>
+                                  <Field label="Photo alt text (SEO)">
+                                    <input
+                                      required
+                                      maxLength={160}
+                                      value={slide.alt}
+                                      onChange={(e) =>
+                                        updateHeroSlides(
+                                          slides.map((s, idx) =>
+                                            idx === index
+                                              ? { ...s, alt: e.target.value }
+                                              : s,
+                                          ),
+                                        )
+                                      }
+                                    />
+                                  </Field>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </Card>
 
                   <Card

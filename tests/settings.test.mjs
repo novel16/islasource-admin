@@ -4,8 +4,10 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  MAX_HERO_SLIDES,
   createSettingsClient,
   isAiAssistantEnabled,
+  normalizeHeroSlides,
   siteAssetSrc,
 } from "../lib/settings.ts";
 
@@ -65,4 +67,41 @@ test("isAiAssistantEnabled defaults to true and respects explicit false kill-swi
   assert.equal(isAiAssistantEnabled({}), true);
   assert.equal(isAiAssistantEnabled({ ai_assistant_enabled: true }), true);
   assert.equal(isAiAssistantEnabled({ ai_assistant_enabled: false }), false);
+});
+
+test("normalizeHeroSlides caps at 5 slides, falls back to legacy hero_image, and settings UI manages hero_slides", () => {
+  assert.equal(MAX_HERO_SLIDES, 5);
+
+  const fallback = normalizeHeroSlides({
+    hero_image: "/storage/products/legacy_hero.jpg",
+    hero_image_alt: "Legacy hero",
+    hero_caption: "Bantayan Island",
+    hero_slides: [],
+  });
+  assert.deepEqual(fallback, [
+    {
+      image: "/storage/products/legacy_hero.jpg",
+      alt: "Legacy hero",
+      caption: "Bantayan Island",
+    },
+  ]);
+
+  const capped = normalizeHeroSlides({
+    hero_image: "/images/hero-seafood.jpg",
+    hero_image_alt: "Default",
+    hero_caption: "",
+    hero_slides: Array.from({ length: 7 }, (_, i) => ({
+      image: "/images/crab.jpg",
+      alt: `Slide ${i + 1}`,
+      caption: `Cap ${i + 1}`,
+    })),
+  });
+  assert.equal(capped.length, 5);
+
+  const settingsSource = fs.readFileSync(
+    path.join(__dirname, "../components/settings.tsx"),
+    "utf8",
+  );
+  assert.equal(settingsSource.includes("hero_slides"), true);
+  assert.equal(settingsSource.includes("Add banner slide"), true);
 });

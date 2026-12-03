@@ -8,6 +8,14 @@ export type TermsSection = {
   bullets: string[];
 };
 
+export type HeroSlide = {
+  image: string;
+  alt: string;
+  caption: string;
+};
+
+export const MAX_HERO_SLIDES = 5;
+
 export type HomepageSettings = {
   advisory_enabled: boolean;
   advisory_text: string;
@@ -17,6 +25,7 @@ export type HomepageSettings = {
   hero_image: string;
   hero_image_alt: string;
   hero_caption: string;
+  hero_slides?: HeroSlide[];
   story_heading: string;
   story_paragraphs: string[];
   story_image: string;
@@ -44,6 +53,43 @@ export function isAiAssistantEnabled(
   source?: { ai_assistant_enabled?: boolean | null } | null,
 ): boolean {
   return source?.ai_assistant_enabled !== false;
+}
+
+export function normalizeHeroSlides(
+  homepage: Pick<
+    HomepageSettings,
+    "hero_image" | "hero_image_alt" | "hero_caption" | "hero_slides"
+  >,
+): HeroSlide[] {
+  const incoming = Array.isArray(homepage.hero_slides)
+    ? homepage.hero_slides
+    : [];
+  const valid: HeroSlide[] = [];
+
+  for (const slide of incoming.slice(0, MAX_HERO_SLIDES)) {
+    const image = (slide?.image ?? "").trim();
+    if (!image) continue;
+    valid.push({
+      image,
+      alt:
+        (slide?.alt ?? "").trim() ||
+        homepage.hero_image_alt ||
+        "Fresh Bantayan Island seafood",
+      caption: (slide?.caption ?? "").trim(),
+    });
+  }
+
+  if (valid.length > 0) {
+    return valid;
+  }
+
+  return [
+    {
+      image: homepage.hero_image || "/images/hero-seafood.jpg",
+      alt: homepage.hero_image_alt || "Fresh whole fish displayed on a bed of ice",
+      caption: homepage.hero_caption || "",
+    },
+  ];
 }
 
 export const builtInSiteImages = [
