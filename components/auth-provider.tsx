@@ -15,7 +15,7 @@ import { createAuthSession, type AuthSnapshot } from "@/lib/auth-session";
 type AuthContext = AuthSnapshot &
   Pick<
     ReturnType<typeof createAuthSession>,
-    "login" | "logout" | "request" | "restore"
+    "login" | "logout" | "request" | "requestBlob" | "restore"
   >;
 const Context = createContext<AuthContext | null>(null);
 
@@ -52,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login: session.login,
       logout: session.logout,
       request: session.request,
+      requestBlob: session.requestBlob,
       restore: session.restore,
     }),
     [snapshot, session],

@@ -22,7 +22,12 @@ export const dispatchModes = [
 ] as const;
 
 export type OrderStatus = (typeof orderStatuses)[number];
-export type OrderPaymentStatus = "Unpaid" | "Paid" | "Refunded";
+export type OrderPaymentStatus =
+  | "Unpaid"
+  | "Under Review"
+  | "Rejected"
+  | "Paid"
+  | "Refunded";
 export type DispatchMode = (typeof dispatchModes)[number];
 
 export type ApiOrderItem = {
@@ -39,14 +44,40 @@ export type ApiOrderPayment = {
   id: number;
   provider: string;
   payment_method: string;
+  method_label?: string;
   status: string;
   amount_centavos: number;
+  reference_number?: string;
+  has_proof?: boolean;
+  proof_mime?: string;
+  proof_original_name?: string;
+  submitted_at?: string | null;
+  reviewed_at?: string | null;
+  reviewed_by_name?: string;
+  rejection_reason?: string;
   paymongo_checkout_session_id: string | null;
   paymongo_payment_id: string | null;
   paid_at: string | null;
   failure_reason: string;
   created_at: string;
 };
+
+export function isPreviewableProofImage(mime?: string | null): boolean {
+  return ["image/jpeg", "image/png", "image/webp"].includes(
+    (mime ?? "").toLowerCase(),
+  );
+}
+
+export function paymentMethodLabel(method?: string | null): string {
+  switch ((method ?? "").toLowerCase().trim()) {
+    case "gcash":
+      return "GCash";
+    case "maya":
+      return "Maya";
+    default:
+      return "QR Ph";
+  }
+}
 
 export type ApiOrderMessage = {
   id: number;
@@ -280,6 +311,27 @@ export function createOrdersClient(request: Request) {
         {
           method: "POST",
           body: JSON.stringify({ body: body.trim() }),
+        },
+      );
+      return result.data;
+    },
+    async approvePayment(orderId: number, paymentId: number): Promise<ApiOrder> {
+      const result = await request<{ data: ApiOrder }>(
+        apiEndpoints.orderPaymentApprove(orderId, paymentId),
+        { method: "POST" },
+      );
+      return result.data;
+    },
+    async rejectPayment(
+      orderId: number,
+      paymentId: number,
+      reason: string,
+    ): Promise<ApiOrder> {
+      const result = await request<{ data: ApiOrder }>(
+        apiEndpoints.orderPaymentReject(orderId, paymentId),
+        {
+          method: "POST",
+          body: JSON.stringify({ reason: reason.trim() }),
         },
       );
       return result.data;

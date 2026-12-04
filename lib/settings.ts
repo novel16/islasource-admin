@@ -32,6 +32,40 @@ export type HomepageSettings = {
   story_image_alt: string;
 };
 
+export type ManualPaymentWallet = "gcash" | "maya";
+
+export type ManualPaymentAccount = {
+  enabled: boolean;
+  account_name: string;
+  account_number: string;
+  qr_image: string;
+  instructions: string;
+};
+
+export type ManualPaymentSettings = Record<
+  ManualPaymentWallet,
+  ManualPaymentAccount
+>;
+
+export const defaultManualPayments: ManualPaymentSettings = {
+  gcash: {
+    enabled: true,
+    account_name: "IslaSource Seafoods",
+    account_number: "",
+    qr_image: "",
+    instructions:
+      "Scan the GCash QR code or copy the mobile number, send the exact order total, then upload your downloaded receipt or screenshot below.",
+  },
+  maya: {
+    enabled: true,
+    account_name: "IslaSource Seafoods",
+    account_number: "",
+    qr_image: "",
+    instructions:
+      "Scan the Maya QR code or copy the mobile number, send the exact order total, then upload your downloaded receipt or screenshot below.",
+  },
+};
+
 export type AdminSiteSettings = {
   business_name: string;
   contact_email: string;
@@ -45,9 +79,38 @@ export type AdminSiteSettings = {
   default_validity_hours: number;
   default_quotation_terms: string;
   ai_assistant_enabled: boolean;
+  manual_payments?: ManualPaymentSettings;
   homepage: HomepageSettings;
   terms_sections: TermsSection[];
 };
+
+export function normalizeManualPayments(
+  source?: Partial<ManualPaymentSettings> | null,
+): ManualPaymentSettings {
+  return {
+    gcash: {
+      ...defaultManualPayments.gcash,
+      ...(source?.gcash ?? {}),
+      enabled: source?.gcash?.enabled ?? defaultManualPayments.gcash.enabled,
+    },
+    maya: {
+      ...defaultManualPayments.maya,
+      ...(source?.maya ?? {}),
+      enabled: source?.maya?.enabled ?? defaultManualPayments.maya.enabled,
+    },
+  };
+}
+
+export function qrAssetSrc(
+  path: string | null | undefined,
+  apiUrl: string = API_BASE_URL,
+): string {
+  const clean = (path ?? "").trim();
+  if (/^\/storage\/products\/[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.test(clean)) {
+    return new URL(clean, new URL(apiUrl).origin).toString();
+  }
+  return "";
+}
 
 export function isAiAssistantEnabled(
   source?: { ai_assistant_enabled?: boolean | null } | null,

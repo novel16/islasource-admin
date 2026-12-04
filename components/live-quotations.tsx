@@ -203,7 +203,7 @@ export function LiveQuotationList() {
                 </td>
                 <td className="money">{money(q.total_centavos)}</td>
                 <td>
-                  100% QR Ph
+                  100% Upfront
                   <small>Full payment before sourcing</small>
                 </td>
                 <td>
@@ -850,7 +850,7 @@ function LiveQuotationEditor({ initial }: { initial: ApiQuotation }) {
                     type="text"
                     readOnly
                     disabled
-                    value="100% Full Payment (QR Ph)"
+                    value="100% Full Payment (GCash / Maya)"
                   />
                 </Field>
                 <Field
@@ -1013,7 +1013,7 @@ function LiveQuotationEditor({ initial }: { initial: ApiQuotation }) {
               </div>
             </dl>
             <div className="grand-total">
-              <span>Customer total (Full QR Ph)</span>
+              <span>Customer total (100% Upfront)</span>
               <strong>{money(preview.total_centavos)}</strong>
             </div>
           </Card>
@@ -1129,7 +1129,7 @@ function LiveQuotationEditor({ initial }: { initial: ApiQuotation }) {
                 </dd>
               </div>
               <div>
-                <dt>Total due (Full payment via QR Ph)</dt>
+                <dt>Total due (100% Upfront Payment)</dt>
                 <dd>{money(preview.total_centavos)}</dd>
               </div>
             </dl>

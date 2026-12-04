@@ -105,7 +105,7 @@ export function Dashboard() {
               : money(salesSummary?.gross_sales_centavos ?? 0),
             icon: "wallet",
             note: `${salesSummary?.paid_orders_count ?? 0} paid ${(salesSummary?.paid_orders_count ?? 0) === 1 ? "order" : "orders"}`,
-            detail: "Total QR Ph collected",
+            detail: "Total verified payments",
             color: "blue",
           },
           {
@@ -136,7 +136,7 @@ export function Dashboard() {
               ? "—"
               : String(processingOrderCount).padStart(2, "0"),
             icon: "bag",
-            note: "Full QR Ph payment verified",
+            note: "Full payment verified",
             detail: `${salesSummary?.completed_orders_count ?? 0} completed all-time`,
             color: "peach",
           },

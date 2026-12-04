@@ -8,6 +8,8 @@ import {
   createSettingsClient,
   isAiAssistantEnabled,
   normalizeHeroSlides,
+  normalizeManualPayments,
+  qrAssetSrc,
   siteAssetSrc,
 } from "../lib/settings.ts";
 
@@ -104,4 +106,34 @@ test("normalizeHeroSlides caps at 5 slides, falls back to legacy hero_image, and
   );
   assert.equal(settingsSource.includes("hero_slides"), true);
   assert.equal(settingsSource.includes("Add banner slide"), true);
+});
+
+test("normalizeManualPayments and qrAssetSrc support GCash/Maya toggles and validate QR paths", () => {
+  const defaults = normalizeManualPayments(undefined);
+  assert.equal(defaults.gcash.enabled, true);
+  assert.equal(defaults.maya.enabled, true);
+
+  const customized = normalizeManualPayments({
+    gcash: {
+      enabled: true,
+      account_name: "Juan",
+      account_number: "0917 000 1111",
+      qr_image: "/storage/products/gcash_qr.png",
+      instructions: "Send exact total",
+    },
+    maya: {
+      enabled: false,
+      account_name: "Juan",
+      account_number: "",
+      qr_image: "",
+      instructions: "",
+    },
+  });
+  assert.equal(customized.gcash.enabled, true);
+  assert.equal(customized.maya.enabled, false);
+  assert.equal(
+    qrAssetSrc("/storage/products/gcash_qr.png", "http://127.0.0.1:8000"),
+    "http://127.0.0.1:8000/storage/products/gcash_qr.png",
+  );
+  assert.equal(qrAssetSrc("https://evil.example/qr.png", "http://127.0.0.1:8000"), "");
 });

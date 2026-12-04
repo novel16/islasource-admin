@@ -13,9 +13,13 @@ import {
   createSettingsClient,
   isAiAssistantEnabled,
   normalizeHeroSlides,
+  normalizeManualPayments,
+  qrAssetSrc,
   siteAssetSrc,
   type AdminSiteSettings,
   type HeroSlide,
+  type ManualPaymentAccount,
+  type ManualPaymentWallet,
 } from "@/lib/settings";
 import { useAuth } from "./auth-provider";
 import { useWorkspace } from "./workspace-provider";
@@ -23,7 +27,7 @@ import { Badge, Button, Card, Field, PageHeader } from "./ui";
 import { Icon } from "./ui/icon";
 import { useApiResource } from "./use-api-resource";
 
-type SettingsTab = "pricing" | "homepage" | "terms" | "security";
+type SettingsTab = "pricing" | "payments" | "homepage" | "terms" | "security";
 
 type FormDraft = AdminSiteSettings & {
   handling_pesos: string;
@@ -36,6 +40,7 @@ function toFormDraft(source: AdminSiteSettings): FormDraft {
   return {
     ...source,
     ai_assistant_enabled: isAiAssistantEnabled(source),
+    manual_payments: normalizeManualPayments(source.manual_payments),
     homepage: {
       ...source.homepage,
       hero_image: slides[0].image,
@@ -183,6 +188,51 @@ export function Settings() {
         failure instanceof ApiError
           ? Object.values(failure.errors).flat()[0] || failure.message
           : "We couldn’t upload that photo. Choose a JPG, PNG, or WebP up to 5 MB.",
+      );
+    } finally {
+      setUploadingSlot(null);
+    }
+  }
+
+  function updateManualWallet(
+    wallet: ManualPaymentWallet,
+    patch: Partial<ManualPaymentAccount>,
+  ) {
+    if (!draft) return;
+    const current = normalizeManualPayments(draft.manual_payments);
+    setEditedDraft({
+      ...draft,
+      manual_payments: {
+        ...current,
+        [wallet]: {
+          ...current[wallet],
+          ...patch,
+        },
+      },
+    });
+  }
+
+  async function handleQrUpload(
+    wallet: ManualPaymentWallet,
+    event: ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !draft || uploadingSlot !== null) return;
+
+    setUploadingSlot(`qr-${wallet}`);
+    setError("");
+    try {
+      const uploadedPath = await productsClient.upload(file);
+      updateManualWallet(wallet, { qr_image: uploadedPath });
+      notify(
+        `${wallet === "gcash" ? "GCash" : "Maya"} static QR uploaded. Click Save settings to publish.`,
+      );
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? Object.values(failure.errors).flat()[0] || failure.message
+          : "We couldn’t upload that QR image. Choose a JPG, PNG, or WebP up to 5 MB.",
       );
     } finally {
       setUploadingSlot(null);
@@ -343,6 +393,7 @@ export function Settings() {
         {(
           [
             ["pricing", "Pricing & Business"],
+            ["payments", "Payments (GCash & Maya)"],
             ["homepage", "Homepage & Photos"],
             ["terms", "Terms & Policies"],
             ["security", "Account Security"],
@@ -534,6 +585,167 @@ export function Settings() {
             </Card>
           ) : draft ? (
             <form className="settings-form" onSubmit={(e) => void saveSettings(e)}>
+              {tab === "payments" && (
+                <>
+                  {(
+                    [
+                      {
+                        wallet: "gcash" as const,
+                        title: "GCash Manual Payment",
+                        subtitle:
+                          "Upload your personal static Receive Money QR code (without a fixed amount) and GCash mobile number.",
+                        placeholderNumber: "0917 123 4567",
+                      },
+                      {
+                        wallet: "maya" as const,
+                        title: "Maya Manual Payment",
+                        subtitle:
+                          "Upload your personal static Maya QR code (without a fixed amount) and Maya mobile number.",
+                        placeholderNumber: "0918 123 4567",
+                      },
+                    ] as const
+                  ).map(({ wallet, title, subtitle, placeholderNumber }) => {
+                    const wallets = normalizeManualPayments(draft.manual_payments);
+                    const account = wallets[wallet];
+                    const qrPreview = qrAssetSrc(account.qr_image);
+                    const slotKey = `qr-${wallet}`;
+                    return (
+                      <Card
+                        key={wallet}
+                        title={title}
+                        subtitle={subtitle}
+                        action={
+                          <Badge>{account.enabled ? "Active" : "Disabled"}</Badge>
+                        }
+                      >
+                        <div className="form-grid">
+                          <div className="full">
+                            <label className="checkbox-label">
+                              <input
+                                type="checkbox"
+                                checked={account.enabled}
+                                disabled={saving}
+                                onChange={(event) =>
+                                  updateManualWallet(wallet, {
+                                    enabled: event.target.checked,
+                                  })
+                                }
+                              />
+                              <span>
+                                Enable{" "}
+                                <strong>
+                                  {wallet === "gcash" ? "GCash" : "Maya"}
+                                </strong>{" "}
+                                on customer order payment pages (toggle off anytime
+                                if paused or near wallet limit)
+                              </span>
+                            </label>
+                          </div>
+                          <Field label="Account Name">
+                            <input
+                              type="text"
+                              maxLength={120}
+                              disabled={saving}
+                              value={account.account_name}
+                              onChange={(event) =>
+                                updateManualWallet(wallet, {
+                                  account_name: event.target.value,
+                                })
+                              }
+                              placeholder="e.g. Juan Dela Cruz"
+                            />
+                          </Field>
+                          <Field
+                            label="Mobile / Account Number"
+                            hint="Customers can tap Copy to avoid typos."
+                          >
+                            <input
+                              type="text"
+                              maxLength={40}
+                              disabled={saving}
+                              value={account.account_number}
+                              onChange={(event) =>
+                                updateManualWallet(wallet, {
+                                  account_number: event.target.value,
+                                })
+                              }
+                              placeholder={placeholderNumber}
+                            />
+                          </Field>
+                          <Field
+                            label={
+                              uploadingSlot === slotKey
+                                ? "Uploading QR image…"
+                                : "Static Receive QR Code image"
+                            }
+                            hint="Generate a static Receive QR with NO fixed amount (static GCash/Maya QRs do not expire). JPG, PNG, or WebP up to 5 MB."
+                            className="full"
+                          >
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              disabled={saving || uploadingSlot !== null}
+                              onChange={(event) =>
+                                void handleQrUpload(wallet, event)
+                              }
+                            />
+                          </Field>
+                          {qrPreview && (
+                            <div className="full" style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={qrPreview}
+                                alt={`${title} QR preview`}
+                                style={{
+                                  width: 150,
+                                  height: 150,
+                                  objectFit: "contain",
+                                  borderRadius: 10,
+                                  border: "1px solid var(--line)",
+                                  background: "#fff",
+                                  padding: 6,
+                                }}
+                              />
+                              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                                <span className="muted" style={{ fontSize: 12 }}>
+                                  Static QR preview ready for customers.
+                                </span>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  disabled={saving}
+                                  onClick={() =>
+                                    updateManualWallet(wallet, { qr_image: "" })
+                                  }
+                                >
+                                  Remove QR image
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                          <Field
+                            label="Customer payment note (optional)"
+                            className="full"
+                          >
+                            <textarea
+                              rows={2}
+                              maxLength={500}
+                              disabled={saving}
+                              value={account.instructions}
+                              onChange={(event) =>
+                                updateManualWallet(wallet, {
+                                  instructions: event.target.value,
+                                })
+                              }
+                            />
+                          </Field>
+                        </div>
+                      </Card>
+                    );
+                  })}
+                </>
+              )}
+
               {tab === "pricing" && (
                 <>
                   <Card
@@ -1332,9 +1544,9 @@ export function Settings() {
                 <dd>Laravel Mail (Gmail SMTP)</dd>
               </div>
               <div>
-                <dt>Payment provider</dt>
+                <dt>Payment verification</dt>
                 <dd>
-                  <Badge>PayMongo QR Ph</Badge>
+                  <Badge>Manual GCash &amp; Maya</Badge>
                 </dd>
               </div>
             </dl>

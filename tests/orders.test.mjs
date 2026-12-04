@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   createOrdersClient,
+  isPreviewableProofImage,
   nextOrderStatus,
   orderListPath,
   orderStatuses,
+  paymentMethodLabel,
 } from "../lib/orders.ts";
 
 test("order list query encodes search, status, payment_status, and pagination while omitting All", () => {
@@ -109,4 +111,29 @@ test("orders client updates status via PATCH with optional trimmed cancel reason
   assert.equal(sent.body, "Waybill #123");
   assert.equal(calls[2].path, "/admin/orders/9/messages");
   assert.deepEqual(JSON.parse(calls[2].options.body), { body: "Waybill #123" });
+});
+
+test("orders client approves and rejects manual GCash/Maya payments with trimmed reason", async () => {
+  const calls = [];
+  const client = createOrdersClient(async (path, options) => {
+    calls.push({ path, options });
+    return { data: { id: 12, status: "Processing", payment_status: "Paid" } };
+  });
+
+  assert.equal(paymentMethodLabel("gcash"), "GCash");
+  assert.equal(paymentMethodLabel("maya"), "Maya");
+  assert.equal(isPreviewableProofImage("image/png"), true);
+  assert.equal(isPreviewableProofImage("application/pdf"), false);
+  assert.equal(isPreviewableProofImage("image/heic"), false);
+
+  await client.approvePayment(12, 44);
+  assert.equal(calls[0].path, "/admin/orders/12/payments/44/approve");
+  assert.equal(calls[0].options.method, "POST");
+
+  await client.rejectPayment(12, 44, "  Blurry receipt screenshot  ");
+  assert.equal(calls[1].path, "/admin/orders/12/payments/44/reject");
+  assert.equal(calls[1].options.method, "POST");
+  assert.deepEqual(JSON.parse(calls[1].options.body), {
+    reason: "Blurry receipt screenshot",
+  });
 });

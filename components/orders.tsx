@@ -13,6 +13,7 @@ import {
   orderAttachmentSrc,
   orderListPath,
   orderStatuses,
+  paymentMethodLabel,
   type ApiOrder,
   type ApiOrderMessage,
   type ApiOrderPage,
@@ -20,6 +21,7 @@ import {
 } from "@/lib/orders";
 import { createProductsClient } from "@/lib/products";
 import { useAuth } from "./auth-provider";
+import { ManualPaymentReviewSection } from "./manual-payment-review-card";
 import { useWorkspace } from "./workspace-provider";
 import {
   BackLink,
@@ -73,9 +75,9 @@ export function OrderList() {
   return (
     <>
       <PageHeader
-        eyebrow="FULFILLMENT & QR PH PAYMENTS"
+        eyebrow="FULFILLMENT & GCASH / MAYA PAYMENTS"
         title="Orders"
-        description="Orders created automatically when customers accept quotations. Begin sourcing once full QR Ph payment is verified."
+        description="Orders created automatically when customers accept quotations. Verify uploaded GCash/Maya receipts before sourcing."
         actions={
           <ButtonLink variant="secondary" href="/quotations">
             View quotations
@@ -199,7 +201,7 @@ export function OrderList() {
               Next
             </Button>
           </div>
-          <span>PayMongo QR Ph · Full payment</span>
+          <span>Manual GCash &amp; Maya · Full payment</span>
         </div>
       </Card>
     </>
@@ -530,7 +532,8 @@ function LiveOrderDetail({ id }: { id: number }) {
               </Button>
             )}
             {order.status === "Awaiting Payment" &&
-              order.payment_status === "Unpaid" && (
+              order.payment_status !== "Paid" &&
+              order.payment_status !== "Refunded" && (
                 <Button
                   variant="secondary"
                   disabled={busy}
@@ -617,6 +620,10 @@ function LiveOrderDetail({ id }: { id: number }) {
 
       <div className="detail-grid">
         <div className="detail-main">
+          <ManualPaymentReviewSection
+            order={order}
+            onOrderUpdated={(updated) => setSavedOrder(updated)}
+          />
           {order.dispatched_at &&
             (order.dispatch_mode ||
               order.dispatch_reference ||
@@ -692,7 +699,7 @@ function LiveOrderDetail({ id }: { id: number }) {
           {order.tracking_url && (
             <Card
               title="Customer payment & tracking link"
-              subtitle="Share this private link if the customer needs to pay via QR Ph or check progress"
+              subtitle="Share this private link if the customer needs to proceed to payment (GCash / Maya) or check progress"
             >
               <div className="share-card">
                 <input
@@ -889,7 +896,10 @@ function LiveOrderDetail({ id }: { id: number }) {
                 <li>
                   <span><Icon name="check" size={13} /></span>
                   <div>
-                    <strong>Full payment confirmed via PayMongo QR Ph</strong>
+                    <strong>
+                      Full payment confirmed via{" "}
+                      {paymentMethodLabel(latestPaidPayment?.payment_method)}
+                    </strong>
                     <p>{formatDateTime(order.paid_at)}</p>
                   </div>
                 </li>
@@ -971,17 +981,33 @@ function LiveOrderDetail({ id }: { id: number }) {
                 </dd>
               </div>
               <div className="price-divider">
-                <dt>Paid via QR Ph</dt>
+                <dt>
+                  Paid ({paymentMethodLabel(latestPaidPayment?.payment_method)})
+                </dt>
                 <dd>{money(order.paid_centavos)}</dd>
               </div>
             </dl>
             {order.payment_status === "Paid" ? (
               <div className="payment-complete">
                 <Icon name="check" size={18} />
-                Full payment verified via PayMongo QR Ph
-                {latestPaidPayment?.paymongo_payment_id
-                  ? ` (${latestPaidPayment.paymongo_payment_id})`
-                  : ""}
+                Full payment verified via{" "}
+                {paymentMethodLabel(latestPaidPayment?.payment_method)}
+                {latestPaidPayment?.reference_number
+                  ? ` (Ref: ${latestPaidPayment.reference_number})`
+                  : latestPaidPayment?.paymongo_payment_id
+                    ? ` (${latestPaidPayment.paymongo_payment_id})`
+                    : ""}
+              </div>
+            ) : order.payment_status === "Under Review" ? (
+              <div className="soft-note">
+                <strong>Receipt uploaded — action needed.</strong> Check the
+                receipt above against your GCash/Maya app, then click Approve or
+                Reject.
+              </div>
+            ) : order.payment_status === "Rejected" ? (
+              <div className="soft-note">
+                Previous receipt was rejected. Upload form is unlocked — waiting
+                for the customer to re-upload a clear receipt.
               </div>
             ) : order.payment_status === "Refunded" ? (
               <div className="soft-note">
@@ -990,7 +1016,7 @@ function LiveOrderDetail({ id }: { id: number }) {
               </div>
             ) : (
               <div className="soft-note">
-                Waiting for customer full payment via PayMongo QR Ph. Do not
+                Waiting for customer full payment via GCash or Maya. Do not
                 source or dispatch until payment is verified.
               </div>
             )}
@@ -999,8 +1025,9 @@ function LiveOrderDetail({ id }: { id: number }) {
             <Icon name="leaf" size={24} />
             <h3>Full payment first.</h3>
             <p>
-              Once PayMongo verifies the customer’s QR Ph payment, this order
-              moves to Processing automatically and you receive an email alert.
+              Once you verify the customer’s GCash or Maya transfer and click
+              Approve, the order moves to Processing and sends a Paid receipt
+              email automatically.
             </p>
           </div>
         </aside>
@@ -1183,7 +1210,7 @@ function LiveOrderDetail({ id }: { id: number }) {
             </p>
             <Field
               label="Refund reason & reference *"
-              hint="Include why sourcing could not proceed and your PayMongo / GCash refund reference."
+              hint="Include why sourcing could not proceed and your GCash / Maya refund reference."
             >
               <textarea
                 rows={3}
@@ -1191,7 +1218,7 @@ function LiveOrderDetail({ id }: { id: number }) {
                 maxLength={500}
                 value={refundReason}
                 onChange={(event) => setRefundReason(event.target.value)}
-                placeholder="e.g. Rough seas / Coast Guard suspension — full QR Ph refund sent (Ref #12345)."
+                placeholder="e.g. Rough seas / Coast Guard suspension — full GCash refund sent (Ref #12345)."
               />
             </Field>
           </div>

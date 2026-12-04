@@ -36,6 +36,12 @@ export const apiEndpoints = {
   orders: "/admin/orders",
   order: (id: number) => `/admin/orders/${id}`,
   orderMessages: (id: number) => `/admin/orders/${id}/messages`,
+  orderPaymentApprove: (orderId: number, paymentId: number) =>
+    `/admin/orders/${orderId}/payments/${paymentId}/approve`,
+  orderPaymentReject: (orderId: number, paymentId: number) =>
+    `/admin/orders/${orderId}/payments/${paymentId}/reject`,
+  orderPaymentProof: (orderId: number, paymentId: number) =>
+    `/admin/orders/${orderId}/payments/${paymentId}/proof`,
   reviews: "/admin/reviews",
   review: (id: number) => `/admin/reviews/${id}`,
   reportsSales: "/admin/reports/sales",
@@ -163,8 +169,50 @@ export function createApiClient(
     return body as T;
   }
 
+  async function requestBlob(
+    path: string,
+    options: ApiOptions = {},
+  ): Promise<Blob> {
+    const url = new URL(path.replace(/^\//, ""), base);
+    if (
+      !path.startsWith("/") ||
+      path.startsWith("//") ||
+      url.origin !== base.origin ||
+      !url.pathname.startsWith(base.pathname)
+    ) {
+      throw new ApiError(0, "The requested API address is not allowed.");
+    }
+    const { token, ...init } = options;
+    const headers = new Headers(init.headers);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    let response: Response;
+    try {
+      response = await fetcher(url.toString(), {
+        ...init,
+        headers,
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+      });
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") throw error;
+      throw new ApiError(
+        0,
+        "We couldn’t load the payment receipt right now. Please try again.",
+      );
+    }
+    if (!response.ok) {
+      throw new ApiError(
+        response.status,
+        "We couldn’t load the payment receipt right now.",
+      );
+    }
+    return response.blob();
+  }
+
   return {
     request,
+    requestBlob,
     async login(
       credentials: LoginCredentials,
       signal?: AbortSignal,

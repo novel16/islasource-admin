@@ -101,7 +101,7 @@ export function Reports() {
       <PageHeader
         eyebrow="FINANCIAL & SALES TRACKING"
         title="Sales reports"
-        description="Verified QR Ph sales broken down into gross sales, net markup profit, seafood base cost, handling, and delivery."
+        description="Verified paid sales broken down into gross sales, net markup profit, seafood base cost, handling, and delivery."
         actions={
           <Button
             variant="secondary"
@@ -187,7 +187,7 @@ export function Reports() {
             value: loading ? "—" : money(summary?.gross_sales_centavos ?? 0),
             icon: "wallet",
             note: `${paidCount} paid ${paidCount === 1 ? "order" : "orders"}`,
-            detail: "Total QR Ph payments collected",
+            detail: "Total verified payments collected",
             color: "blue",
           },
           {
@@ -336,7 +336,7 @@ export function Reports() {
             ) : (
               <EmptyState
                 title="No paid orders in this period"
-                description="Once customers complete QR Ph payment, your sales and net profit breakdown will appear here."
+                description="Once customers complete payment and it is verified, your sales and net profit breakdown will appear here."
               />
             )}
           </Card>

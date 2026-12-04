@@ -244,6 +244,33 @@ export function createAuthSession(
     }
   }
 
+  async function requestBlob(
+    path: string,
+    options: ApiOptions = {},
+  ): Promise<Blob> {
+    if (
+      snapshot.status !== "authenticated" ||
+      !grant ||
+      Date.parse(grant.expires_at) <= Date.now()
+    ) {
+      invalidate("Please sign in to continue.");
+      throw new ApiError(401, "Please sign in to continue.");
+    }
+    const token = grant.access_token;
+    try {
+      return await api.requestBlob(path, { ...options, token });
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.status === 401 &&
+        grant?.access_token === token
+      ) {
+        invalidate("Your sign-in has expired. Please sign in again.");
+      }
+      throw error;
+    }
+  }
+
   return {
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -258,6 +285,7 @@ export function createAuthSession(
     login,
     logout,
     request,
+    requestBlob,
     dispose() {
       generation++;
       active?.abort();
