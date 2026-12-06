@@ -15,6 +15,14 @@ import {
   type CatalogProduct,
   type ProductDraft,
 } from "@/lib/products";
+import {
+  evaluateMetaDescription,
+  evaluateMetaTitle,
+  formatGoogleBreadcrumb,
+  formatGoogleDescriptionPreview,
+  formatGoogleTitlePreview,
+  hasRedundantBrandSuffix,
+} from "@/lib/seo-preview";
 import { useAuth } from "../auth-provider";
 import { useWorkspace } from "../workspace-provider";
 import { BackLink, Badge, Button, Card, Field, PageHeader } from "../ui";
@@ -42,6 +50,12 @@ export function ProductEditor({ initial }: { initial?: CatalogProduct }) {
   const [isSaved, setIsSaved] = useState(false);
   const [archive, setArchive] = useState(false);
   const busy = saving || uploads.image || uploads.og_image || uploads.gallery;
+  const titleMeter = evaluateMetaTitle(p.meta_title);
+  const descriptionMeter = evaluateMetaDescription(p.meta_description);
+  const redundantBrand = hasRedundantBrandSuffix(p.meta_title);
+  const serpBreadcrumb = formatGoogleBreadcrumb(p.slug, p.canonical_url);
+  const serpTitle = formatGoogleTitlePreview(p.meta_title, p.name);
+  const serpDescription = formatGoogleDescriptionPreview(p.meta_description);
 
   function change(key: keyof ProductDraft, value: string | boolean) {
     setP((current) => ({
@@ -356,14 +370,16 @@ export function ProductEditor({ initial }: { initial?: CatalogProduct }) {
                     required: true,
                     className: "full",
                     maxLength: 70,
-                    hint: `${p.meta_title.length}/70 characters`,
+                    hint: redundantBrand
+                      ? `${titleMeter.label} — No need to add “| IslaSource Seafoods”; the storefront appends it automatically.`
+                      : `${titleMeter.label} · Storefront adds “| IslaSource Seafoods” automatically.`,
                   })}
                   {text("meta_description", "Meta description", {
                     required: true,
                     multiline: true,
                     className: "full",
                     maxLength: 160,
-                    hint: `${p.meta_description.length}/160 characters. A short description for search results.`,
+                    hint: `${descriptionMeter.label}. Include Cebu/Bantayan buyer terms.`,
                   })}
                   {text("canonical_url", "Canonical URL override", {
                     type: "url",
@@ -565,23 +581,56 @@ export function ProductEditor({ initial }: { initial?: CatalogProduct }) {
                 </div>
               </Card>
               <Card
-                title="Search result preview"
+                title="Google search preview"
                 subtitle={
                   p.indexable
-                    ? "Updates as you edit"
-                    : "Search indexing disabled"
+                    ? "Live SERP snippet & length meter"
+                    : "Search indexing disabled (noindex)"
                 }
               >
-                <div className="search-preview">
-                  <div className="preview-url">
-                    {p.canonical_url ||
-                      `islasource.example › seafood › ${p.slug || "your-product"}`}
+                <div className="search-preview serp-preview">
+                  <div className="preview-url">{serpBreadcrumb}</div>
+                  <h3>{serpTitle.display}</h3>
+                  <p>{serpDescription.display}</p>
+                </div>
+                <div className="seo-meters" aria-label="SEO length checks">
+                  <div className="seo-meter-row">
+                    <div className="seo-meter-head">
+                      <span>Title length</span>
+                      <strong className={`seo-tone-${titleMeter.tone}`}>
+                        {titleMeter.length}/{titleMeter.maxIdeal} chars
+                      </strong>
+                    </div>
+                    <div className="seo-meter-track" aria-hidden="true">
+                      <span
+                        className={`seo-meter-fill seo-tone-${titleMeter.tone}`}
+                        style={{ width: `${titleMeter.percent}%` }}
+                      />
+                    </div>
+                    <small>{titleMeter.label}</small>
                   </div>
-                  <h3>{p.meta_title || p.name || "Your product title"}</h3>
-                  <p>
-                    {p.meta_description ||
-                      "Your search description will appear here."}
-                  </p>
+                  <div className="seo-meter-row">
+                    <div className="seo-meter-head">
+                      <span>Description length</span>
+                      <strong className={`seo-tone-${descriptionMeter.tone}`}>
+                        {descriptionMeter.length}/{descriptionMeter.maxIdeal} chars
+                      </strong>
+                    </div>
+                    <div className="seo-meter-track" aria-hidden="true">
+                      <span
+                        className={`seo-meter-fill seo-tone-${descriptionMeter.tone}`}
+                        style={{ width: `${descriptionMeter.percent}%` }}
+                      />
+                    </div>
+                    <small>{descriptionMeter.label}</small>
+                  </div>
+                  {redundantBrand && (
+                    <p className="seo-meter-warn" role="status">
+                      Tip: Remove “| IslaSource Seafoods” from Meta title — the
+                      storefront appends it automatically so Google never shows
+                      a duplicate brand name.
+                    </p>
+                  )}
                 </div>
               </Card>
               <Card title="Social sharing preview">

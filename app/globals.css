@@ -2277,6 +2277,85 @@ td .table-primary {
   color: #a0af93;
   overflow-wrap: anywhere;
 }
+.serp-preview {
+  margin-bottom: 14px;
+}
+.serp-preview h3 {
+  color: #1a0dab;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.serp-preview p {
+  color: #4d5156;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+.seo-meters {
+  margin: 0 25px 24px;
+  display: grid;
+  gap: 12px;
+}
+.seo-meter-row {
+  display: grid;
+  gap: 5px;
+}
+.seo-meter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: #5b6d52;
+}
+.seo-meter-row small {
+  font-size: 10px;
+  color: #7d8f72;
+}
+.seo-meter-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #edf1e7;
+  overflow: hidden;
+}
+.seo-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 160ms ease;
+}
+.seo-tone-empty {
+  color: #8c9883;
+}
+.seo-meter-fill.seo-tone-empty {
+  background: #c7d0bf;
+}
+.seo-tone-short {
+  color: #9a6b1d;
+}
+.seo-meter-fill.seo-tone-short {
+  background: #d59b38;
+}
+.seo-tone-good {
+  color: #2f6f44;
+}
+.seo-meter-fill.seo-tone-good {
+  background: #3d8b56;
+}
+.seo-tone-long {
+  color: #b44332;
+}
+.seo-meter-fill.seo-tone-long {
+  background: #d25745;
+}
+.seo-meter-warn {
+  margin: 2px 0 0;
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: #fbf3e2;
+  border: 1px solid #ead5aa;
+  color: #7b5314;
+  font-size: 10.5px;
+  line-height: 1.55;
+}
 .seo-fields .form-grid {
   padding-top: 2px;
 }
@@ -3024,6 +3103,9 @@ td .table-primary {
     margin: 0 20px 20px;
   }
   .search-preview {
+    margin: 0 20px 20px;
+  }
+  .seo-meters {
     margin: 0 20px 20px;
   }
   .checkbox-label {
