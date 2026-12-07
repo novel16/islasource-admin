@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   evaluateMetaDescription,
   evaluateMetaTitle,
@@ -9,6 +12,8 @@ import {
   hasRedundantBrandSuffix,
   stripBrandSuffix,
 } from "../lib/seo-preview.ts";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 test("stripBrandSuffix removes single or doubled IslaSource brand suffixes", () => {
   assert.equal(
@@ -48,7 +53,7 @@ test("formatGoogleTitlePreview appends brand suffix once and flags long titles",
 test("formatGoogleBreadcrumb uses canonical override when provided or storefront slug path", () => {
   assert.equal(
     formatGoogleBreadcrumb("danggit-buwad"),
-    "islasource.ph › seafood › danggit-buwad",
+    "islasource.shop › seafood › danggit-buwad",
   );
   assert.equal(
     formatGoogleBreadcrumb(
@@ -91,4 +96,20 @@ test("formatGoogleDescriptionPreview truncates overly long snippets cleanly", ()
   const preview = formatGoogleDescriptionPreview("Bantayan ".repeat(30));
   assert.equal(preview.truncated, true);
   assert.equal(preview.display.endsWith("…"), true);
+});
+
+test("Cloudflare Workers config and GitHub Actions deploy workflow are wired for admin.islasource.shop", () => {
+  const cfConfig = fs.readFileSync(
+    path.join(__dirname, "../cloudflare.config.ts"),
+    "utf8",
+  );
+  assert.equal(cfConfig.includes('name: "islasource-admin"'), true);
+  assert.equal(cfConfig.includes('"admin.islasource.shop"'), true);
+  assert.equal(cfConfig.includes("traces: { enabled: true }"), true);
+  assert.equal(
+    fs.existsSync(
+      path.join(__dirname, "../.github/workflows/deploy-cloudflare.yml"),
+    ),
+    true,
+  );
 });

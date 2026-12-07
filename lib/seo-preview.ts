@@ -46,7 +46,7 @@ export function truncateSerpText(text: string, limit: number): string {
 export function formatGoogleBreadcrumb(
   slug: string,
   canonicalUrl?: string,
-  siteOrigin = "https://islasource.ph",
+  siteOrigin = "https://islasource.shop",
 ): string {
   const rawCanonical = (canonicalUrl || "").trim();
   if (rawCanonical) {
@@ -61,7 +61,7 @@ export function formatGoogleBreadcrumb(
     }
   }
 
-  let host = "islasource.ph";
+  let host = "islasource.shop";
   try {
     host = new URL(siteOrigin).host || host;
   } catch {
