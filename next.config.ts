@@ -43,6 +43,13 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      {
+        source:
+          "/:file(favicon\\.ico|favicon-48x48\\.png|favicon\\.svg|icon\\.png|apple-touch-icon\\.png)",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=604800" },
+        ],
+      },
     ];
   },
 };
